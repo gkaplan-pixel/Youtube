@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>YouTube</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Roboto", sans-serif; }
+    body { background-color: #0f0f0f; color: #ffffff; overflow-x: hidden; user-select: none; }
+
+    /* PANEL DE CONFIGURACIÓN PREVIA */
+    #setup-panel { padding: 24px 20px; max-width: 480px; margin: 0 auto; }
+    #setup-panel h2 { font-size: 20px; margin-bottom: 8px; color: #ff0000; }
+    #setup-panel p { font-size: 13px; color: #aaa; margin-bottom: 16px; line-height: 1.4; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; color: #ccc; margin-bottom: 6px; }
+    .field input {
+      width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #333;
+      background: #1c1c1c; color: #fff; font-size: 15px;
+    }
+    #btn-start-show {
+      width: 100%; padding: 14px; background: #ff0000; color: #fff; border: none;
+      border-radius: 24px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 10px;
+    }
+    .hint { font-size: 12px; color: #888; margin-top: 14px; line-height: 1.5; }
+
+    /* INTERFAZ FACHADA YOUTUBE */
+    #yt-app { display: none; flex-direction: column; min-height: 100vh; }
+    .yt-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; background: #0f0f0f; border-bottom: 1px solid #222;
+    }
+    .yt-logo { display: flex; align-items: center; gap: 6px; font-weight: bold; font-size: 18px; letter-spacing: -0.5px; }
+    .yt-logo-icon { background: #ff0000; color: #fff; padding: 2px 7px; border-radius: 6px; font-size: 12px; }
+
+    /* REPRODUCTOR */
+    .player-wrapper { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+    #player { width: 100%; height: 100%; }
+    #secret-touch-layer {
+      position: absolute; inset: 0; z-index: 10; display: flex;
+      align-items: center; justify-content: center; background: #000;
+    }
+    .fake-loading {
+      width: 36px; height: 36px; border: 3px solid rgba(255,255,255,0.2);
+      border-top-color: #fff; border-radius: 50%; animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* INFO DEL VIDEO */
+    .video-meta { padding: 14px 16px; }
+    .video-title { font-size: 17px; font-weight: 600; line-height: 1.3; margin-bottom: 6px; }
+    .video-stats { font-size: 12px; color: #aaa; margin-bottom: 14px; }
+    .channel-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0; border-top: 1px solid #222; border-bottom: 1px solid #222;
+    }
+    .channel-info { display: flex; align-items: center; gap: 10px; }
+    .avatar { width: 34px; height: 34px; border-radius: 50%; background: #333; }
+    .channel-name { font-size: 14px; font-weight: 500; }
+    .sub-btn { background: #fff; color: #0f0f0f; padding: 7px 14px; border-radius: 18px; font-size: 12px; font-weight: 600; }
+
+    /* PUNTO DE ESTADO DISCRETO PARA EL MAGO */
+    #magician-dot {
+      position: fixed; bottom: 6px; right: 6px; width: 5px; height: 5px;
+      border-radius: 50%; background: #444; z-index: 99;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. CONFIGURACIÓN -->
+  <div id="setup-panel">
+    <h2>Configuración del Efecto</h2>
+    <p>Al entrar en Modo YouTube, baja el volumen físico del teléfono a 0 frente al espectador antes de apoyarlo en la mesa.</p>
+
+    <div class="field">
+      <label>Frase clave (detonante de escucha)</label>
+      <input type="text" id="trigger-phrase" value="pensaste en" />
+    </div>
+
+    <div class="field">
+      <label>YouTube Data API Key (opcional)</label>
+      <input type="text" id="api-key" placeholder="Dejar vacío para usar las 10 canciones de prueba" />
+    </div>
+
+    <button id="btn-start-show">Entrar en Modo YouTube</button>
+
+    <div class="hint">
+      <strong>Secuencia en vivo:</strong><br>
+      1. Pulsa el botón rojo y acepta los permisos.<br>
+      2. Baja el <strong>volumen físico a 0</strong> y pon el teléfono <strong>boca abajo</strong>.<br>
+      3. Di: <em>"...entonces <strong>pensaste en</strong> [Canción]"</em>.<br>
+      4. Espera 2 segundos y <strong>sube el volumen físico</strong> con el botón lateral antes de levantar el teléfono.
+    </div>
+  </div>
+
+  <!-- 2. FACHADA YOUTUBE -->
+  <div id="yt-app">
+    <div class="yt-header">
+      <div class="yt-logo"><span class="yt-logo-icon">▶</span> YouTube</div>
+      <div style="font-size: 18px; color: #ccc;">🔍</div>
+    </div>
+
+    <div class="player-wrapper">
+      <div id="player"></div>
+      <div id="secret-touch-layer">
+        <div class="fake-loading"></div>
+      </div>
+    </div>
+
+    <div class="video-meta">
+      <div class="video-title" id="ui-title">Cargando recomendación...</div>
+      <div class="video-stats" id="ui-stats">14 M de visualizaciones • hace 2 años</div>
+      <div class="channel-row">
+        <div class="channel-info">
+          <div class="avatar"></div>
+          <div class="channel-name" id="ui-channel">YouTube Music</div>
+        </div>
+        <div class="sub-btn">Suscribirse</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gris: esperando poner boca abajo | Rojo: boca abajo escuchando | Verde: video corriendo (listo para subir volumen) -->
+  <div id="magician-dot"></div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    const FALLBACK_SONGS = [
+      { keys: ["bohemian", "rhapsody", "queen"], id: "fJ9rUzIMcZQ", title: "Queen – Bohemian Rhapsody (Official Video Remastered)", channel: "Queen Official" },
+      { keys: ["despacito", "luis fonsi"], id: "kJQP7kiw5Fk", title: "Luis Fonsi - Despacito ft. Daddy Yankee", channel: "LuisFonsiVEVO" },
+      { keys: ["thriller", "michael jackson"], id: "sOnqjkJTMaA", title: "Michael Jackson - Thriller (Official 4K Video)", channel: "Michael Jackson" },
+      { keys: ["billie jean"], id: "Zi_XLOBDo_Y", title: "Michael Jackson - Billie Jean (Official Video)", channel: "Michael Jackson" },
+      { keys: ["shape of you", "ed sheeran"], id: "JGwWNGJdvx8", title: "Ed Sheeran - Shape of You (Official Music Video)", channel: "Ed Sheeran" },
+      { keys: ["blinding lights", "weeknd"], id: "4NRXx6U8ABQ", title: "The Weeknd - Blinding Lights (Official Video)", channel: "TheWeekndVEVO" },
+      { keys: ["persiana americana", "soda stereo"], id: "i02W_f_a774", title: "Soda Stereo - Persiana Americana (Official Audio)", channel: "Soda Stereo" },
+      { keys: ["de musica ligera", "música ligera"], id: "IibXYWSBpZw", title: "Soda Stereo - De Música Ligera (El Último Concierto)", channel: "Soda Stereo" },
+      { keys: ["hotel california", "eagles"], id: "09839DpTctU", title: "Eagles - Hotel California (Live 1977)", channel: "Eagles" },
+      { keys: ["yesterday", "beatles"], id: "NrgmdOz227I", title: "The Beatles - Yesterday", channel: "The Beatles" }
+    ];
+
+    let player;
+    let startTime = null;
+    let isFaceDown = false;
+    let songLoaded = false;
+    let recognition = null;
+    let activeRecognition = false;
+
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('player', {
+        height: '100%',
+        width: '100%',
+        videoId: 'fJ9rUzIMcZQ',
+        playerVars: { autoplay: 0, controls: 1, modestbranding: 1, rel: 0, playsinline: 1 },
+        events: {
+          onStateChange: (event) => {
+            // Asegurar volumen interno al 100% apenas empiece a reproducirse la canción elegida
+            if (songLoaded && event.data === YT.PlayerState.PLAYING) {
+              player.unMute();
+              player.setVolume(100);
+            }
+          }
+        }
+      });
+    }
+
+    document.getElementById('btn-start-show').addEventListener('click', async () => {
+      // Pedir permiso de giroscopio en iPhone
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try { await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+      }
+
+      // Desbloquear reproducción automática en silencio con este toque
+      if (player && player.mute) {
+        player.mute();
+        player.playVideo();
+      }
+
+      document.getElementById('setup-panel').style.display = 'none';
+      document.getElementById('yt-app').style.display = 'flex';
+
+      initSpeechRecognition();
+      window.addEventListener('deviceorientation', handleOrientation);
+    });
+
+    // Respaldo manual por si el giroscopio no dispara al apoyarlo
+    document.getElementById('secret-touch-layer').addEventListener('click', () => {
+      if (startTime === null) activateFaceDownMode();
+    });
+
+    // El giroscopio SOLO inicia el cronómetro y la escucha al ponerlo boca abajo
+    function handleOrientation(event) {
+      if (event.beta === null) return;
+      if (Math.abs(event.beta) > 150 && startTime === null) {
+        activateFaceDownMode();
+      }
+    }
+
+    function activateFaceDownMode() {
+      startTime = Date.now();
+      isFaceDown = true;
+      document.getElementById('secret-touch-layer').style.display = 'none';
+      document.getElementById('magician-dot').style.background = '#ff2222';
+    }
+
+    function initSpeechRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return;
+
+      recognition = new SpeechRecognition();
+      recognition.lang = 'es-ES';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onresult = (event) => {
+        if (!isFaceDown || songLoaded) return;
+
+        let fullTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          fullTranscript += event.results[i][0].transcript.toLowerCase();
+        }
+
+        const trigger = document.getElementById('trigger-phrase').value.trim().toLowerCase();
+        const triggerIndex = fullTranscript.indexOf(trigger);
+
+        if (triggerIndex !== -1) {
+          const afterTrigger = fullTranscript.substring(triggerIndex + trigger.length).trim();
+          const lastResult = event.results[event.results.length - 1];
+
+          if (lastResult.isFinal && afterTrigger.length >= 3) {
+            songLoaded = true;
+            activeRecognition = false;
+            recognition.stop();
+            loadAndPlaySong(afterTrigger);
+          }
+        }
+      };
+
+      recognition.onend = () => {
+        if (activeRecognition && !songLoaded) {
+          try { recognition.start(); } catch (e) {}
+        }
+      };
+
+      activeRecognition = true;
+      try { recognition.start(); } catch (e) {}
+    }
+
+    // Carga y reproduce el video de inmediato (en silencio porque el volumen físico está en 0)
+    async function loadAndPlaySong(songQuery) {
+      document.getElementById('magician-dot').style.background = '#00e676';
+      const apiKey = document.getElementById('api-key').value.trim();
+
+      let videoData = null;
+      if (apiKey) {
+        videoData = await searchYouTubeAPI(songQuery, apiKey);
+      }
+      if (!videoData) {
+        videoData = searchFallback(songQuery);
+      }
+
+      document.getElementById('ui-title').textContent = videoData.title;
+      document.getElementById('ui-channel').textContent = videoData.channel;
+
+      const elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
+
+      if (player && player.loadVideoById) {
+        player.loadVideoById({
+          videoId: videoData.id,
+          startSeconds: elapsedSeconds
+        });
+        player.unMute();
+        player.setVolume(100);
+        player.playVideo();
+      }
+    }
+
+    async function searchYouTubeAPI(query, apiKey) {
+      try {
+        const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=${encodeURIComponent(query + " official video")}&key=${apiKey}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.items && data.items.length > 0) {
+          return {
+            id: data.items[0].id.videoId,
+            title: data.items[0].snippet.title,
+            channel: data.items[0].snippet.channelTitle
+          };
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function searchFallback(query) {
+      const match = FALLBACK_SONGS.find(song =>
+        song.keys.some(k => query.includes(k))
+      );
+      return match || FALLBACK_SONGS[0];
+    }
+  </script>
+</body>
+</html>
