@@ -14,13 +14,18 @@
     #setup-panel p { font-size: 13px; color: #aaa; margin-bottom: 16px; line-height: 1.4; }
     .field { margin-bottom: 14px; }
     .field label { display: block; font-size: 12px; color: #ccc; margin-bottom: 6px; }
-    .field input {
+    .field input[type="text"] {
       width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #333;
       background: #1c1c1c; color: #fff; font-size: 15px;
     }
+    .checkbox-field {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 16px;
+      font-size: 13px; color: #ddd; cursor: pointer;
+    }
+    .checkbox-field input { width: 18px; height: 18px; accent-color: #ff0000; }
     #btn-start-show {
       width: 100%; padding: 14px; background: #ff0000; color: #fff; border: none;
-      border-radius: 24px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 10px;
+      border-radius: 24px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 6px;
     }
     .hint { font-size: 12px; color: #888; margin-top: 14px; line-height: 1.5; }
 
@@ -59,9 +64,16 @@
     .channel-name { font-size: 14px; font-weight: 500; }
     .sub-btn { background: #fff; color: #0f0f0f; padding: 7px 14px; border-radius: 18px; font-size: 12px; font-weight: 600; }
 
+    /* PANEL DE PRUEBA (SOLO VISIBLE EN MODO PRUEBA) */
+    #debug-box {
+      display: none; margin: 14px 16px; padding: 12px; border-radius: 8px;
+      background: #1a1a1a; border: 1px solid #333; font-size: 12px; color: #00e676;
+      line-height: 1.5; word-break: break-word;
+    }
+
     /* PUNTO DE ESTADO DISCRETO PARA EL MAGO */
     #magician-dot {
-      position: fixed; bottom: 6px; right: 6px; width: 5px; height: 5px;
+      position: fixed; bottom: 6px; right: 6px; width: 6px; height: 6px;
       border-radius: 50%; background: #444; z-index: 99;
     }
   </style>
@@ -71,7 +83,7 @@
   <!-- 1. CONFIGURACIÓN -->
   <div id="setup-panel">
     <h2>Configuración del Efecto</h2>
-    <p>Al entrar en Modo YouTube, baja el volumen físico del teléfono a 0 frente al espectador antes de apoyarlo en la mesa.</p>
+    <p>Al entrar en Modo YouTube, baja el volumen físico a 0 (y activa No Molestar) antes de apoyarlo boca abajo.</p>
 
     <div class="field">
       <label>Frase clave (detonante de escucha)</label>
@@ -83,14 +95,21 @@
       <input type="text" id="api-key" placeholder="Dejar vacío para usar las 10 canciones de prueba" />
     </div>
 
+    <label class="checkbox-field">
+      <input type="checkbox" id="debug-mode" />
+      <span>Modo prueba (escuchar boca arriba y ver qué entiende el mic)</span>
+    </label>
+
     <button id="btn-start-show">Entrar en Modo YouTube</button>
 
     <div class="hint">
+      <strong>Canciones de prueba sin API Key:</strong><br>
+      Bohemian Rhapsody (Queen), Despacito, Thriller, Billie Jean, Shape of You, Blinding Lights, Persiana Americana, De Música Ligera, Hotel California, Yesterday.<br><br>
       <strong>Secuencia en vivo:</strong><br>
-      1. Pulsa el botón rojo y acepta los permisos.<br>
-      2. Baja el <strong>volumen físico a 0</strong> y pon el teléfono <strong>boca abajo</strong>.<br>
+      1. Pulsa el botón rojo y acepta permisos.<br>
+      2. Baja volumen a 0 y pon el teléfono <strong>boca abajo</strong> (recién ahí se activa el mic).<br>
       3. Di: <em>"...entonces <strong>pensaste en</strong> [Canción]"</em>.<br>
-      4. Espera 2 segundos y <strong>sube el volumen físico</strong> con el botón lateral antes de levantar el teléfono.
+      4. Espera 2 segundos y sube el volumen físico antes de levantarlo.
     </div>
   </div>
 
@@ -119,24 +138,26 @@
         <div class="sub-btn">Suscribirse</div>
       </div>
     </div>
+
+    <div id="debug-box">Esperando voz...</div>
   </div>
 
-  <!-- Gris: esperando poner boca abajo | Rojo: boca abajo escuchando | Verde: video corriendo (listo para subir volumen) -->
+  <!-- Gris: esperando boca abajo | Rojo: escuchando | Verde: canción cargada -->
   <div id="magician-dot"></div>
 
   <script src="https://www.youtube.com/iframe_api"></script>
   <script>
     const FALLBACK_SONGS = [
-      { keys: ["bohemian", "rhapsody", "queen"], id: "fJ9rUzIMcZQ", title: "Queen – Bohemian Rhapsody (Official Video Remastered)", channel: "Queen Official" },
-      { keys: ["despacito", "luis fonsi"], id: "kJQP7kiw5Fk", title: "Luis Fonsi - Despacito ft. Daddy Yankee", channel: "LuisFonsiVEVO" },
-      { keys: ["thriller", "michael jackson"], id: "sOnqjkJTMaA", title: "Michael Jackson - Thriller (Official 4K Video)", channel: "Michael Jackson" },
-      { keys: ["billie jean"], id: "Zi_XLOBDo_Y", title: "Michael Jackson - Billie Jean (Official Video)", channel: "Michael Jackson" },
-      { keys: ["shape of you", "ed sheeran"], id: "JGwWNGJdvx8", title: "Ed Sheeran - Shape of You (Official Music Video)", channel: "Ed Sheeran" },
-      { keys: ["blinding lights", "weeknd"], id: "4NRXx6U8ABQ", title: "The Weeknd - Blinding Lights (Official Video)", channel: "TheWeekndVEVO" },
-      { keys: ["persiana americana", "soda stereo"], id: "i02W_f_a774", title: "Soda Stereo - Persiana Americana (Official Audio)", channel: "Soda Stereo" },
-      { keys: ["de musica ligera", "música ligera"], id: "IibXYWSBpZw", title: "Soda Stereo - De Música Ligera (El Último Concierto)", channel: "Soda Stereo" },
-      { keys: ["hotel california", "eagles"], id: "09839DpTctU", title: "Eagles - Hotel California (Live 1977)", channel: "Eagles" },
-      { keys: ["yesterday", "beatles"], id: "NrgmdOz227I", title: "The Beatles - Yesterday", channel: "The Beatles" }
+      { keys: ["bohemian", "rhapsody", "rapsodia", "bohemia", "queen"], id: "fJ9rUzIMcZQ", title: "Queen – Bohemian Rhapsody (Official Video Remastered)", channel: "Queen Official" },
+      { keys: ["despacito", "luis fonsi", "fonsi"], id: "kJQP7kiw5Fk", title: "Luis Fonsi - Despacito ft. Daddy Yankee", channel: "LuisFonsiVEVO" },
+      { keys: ["thriller", "triler", "triller", "michael jackson"], id: "sOnqjkJTMaA", title: "Michael Jackson - Thriller (Official 4K Video)", channel: "Michael Jackson" },
+      { keys: ["billie jean", "bili yin", "billy jean", "bili jean"], id: "Zi_XLOBDo_Y", title: "Michael Jackson - Billie Jean (Official Video)", channel: "Michael Jackson" },
+      { keys: ["shape of you", "ed sheeran", "sheeran"], id: "JGwWNGJdvx8", title: "Ed Sheeran - Shape of You (Official Music Video)", channel: "Ed Sheeran" },
+      { keys: ["blinding lights", "weeknd", "weekend"], id: "4NRXx6U8ABQ", title: "The Weeknd - Blinding Lights (Official Video)", channel: "TheWeekndVEVO" },
+      { keys: ["persiana americana", "persiana", "soda stereo"], id: "i02W_f_a774", title: "Soda Stereo - Persiana Americana (Official Audio)", channel: "Soda Stereo" },
+      { keys: ["musica ligera", "ligera"], id: "IibXYWSBpZw", title: "Soda Stereo - De Música Ligera (El Último Concierto)", channel: "Soda Stereo" },
+      { keys: ["hotel california", "california", "eagles"], id: "09839DpTctU", title: "Eagles - Hotel California (Live 1977)", channel: "Eagles" },
+      { keys: ["yesterday", "yesterdei", "beatles", "bitles"], id: "NrgmdOz227I", title: "The Beatles - Yesterday", channel: "The Beatles" }
     ];
 
     let player;
@@ -145,6 +166,22 @@
     let songLoaded = false;
     let recognition = null;
     let activeRecognition = false;
+    let isDebugMode = false;
+    let triggerTimer = null;
+
+    function normalizeText(str) {
+      return str
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[.,!?¡¿]/g, "")
+        .trim();
+    }
+
+    function logDebug(msg) {
+      if (!isDebugMode) return;
+      document.getElementById('debug-box').innerHTML = msg;
+    }
 
     function onYouTubeIframeAPIReady() {
       player = new YT.Player('player', {
@@ -154,7 +191,6 @@
         playerVars: { autoplay: 0, controls: 1, modestbranding: 1, rel: 0, playsinline: 1 },
         events: {
           onStateChange: (event) => {
-            // Asegurar volumen interno al 100% apenas empiece a reproducirse la canción elegida
             if (songLoaded && event.data === YT.PlayerState.PLAYING) {
               player.unMute();
               player.setVolume(100);
@@ -165,12 +201,13 @@
     }
 
     document.getElementById('btn-start-show').addEventListener('click', async () => {
-      // Pedir permiso de giroscopio en iPhone
+      isDebugMode = document.getElementById('debug-mode').checked;
+
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
         try { await DeviceOrientationEvent.requestPermission(); } catch (e) {}
       }
 
-      // Desbloquear reproducción automática en silencio con este toque
+      // Desbloquear reproducción en silencio con este toque
       if (player && player.mute) {
         player.mute();
         player.playVideo();
@@ -179,16 +216,19 @@
       document.getElementById('setup-panel').style.display = 'none';
       document.getElementById('yt-app').style.display = 'flex';
 
-      initSpeechRecognition();
-      window.addEventListener('deviceorientation', handleOrientation);
+      if (isDebugMode) {
+        document.getElementById('debug-box').style.display = 'block';
+        activateFaceDownMode(); // En modo prueba arranca escuchando directo boca arriba
+      } else {
+        window.addEventListener('deviceorientation', handleOrientation);
+      }
     });
 
-    // Respaldo manual por si el giroscopio no dispara al apoyarlo
+    // Respaldo manual por si el giroscopio no dispara
     document.getElementById('secret-touch-layer').addEventListener('click', () => {
       if (startTime === null) activateFaceDownMode();
     });
 
-    // El giroscopio SOLO inicia el cronómetro y la escucha al ponerlo boca abajo
     function handleOrientation(event) {
       if (event.beta === null) return;
       if (Math.abs(event.beta) > 150 && startTime === null) {
@@ -197,48 +237,69 @@
     }
 
     function activateFaceDownMode() {
+      if (isFaceDown) return;
       startTime = Date.now();
       isFaceDown = true;
       document.getElementById('secret-touch-layer').style.display = 'none';
       document.getElementById('magician-dot').style.background = '#ff2222';
+      logDebug('🎙️ Micrófono ACTIVO. Decí: "' + document.getElementById('trigger-phrase').value + ' [canción]"');
+      initSpeechRecognition();
     }
 
     function initSpeechRecognition() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) return;
+      if (!SpeechRecognition) {
+        logDebug('❌ Este navegador no soporta reconocimiento de voz.');
+        return;
+      }
 
       recognition = new SpeechRecognition();
-      recognition.lang = 'es-ES';
+      recognition.lang = 'es-AR';
       recognition.continuous = true;
       recognition.interimResults = true;
 
       recognition.onresult = (event) => {
         if (!isFaceDown || songLoaded) return;
 
+        // Acumular todo el texto reconocido para que una pausa no corte la frase clave
         let fullTranscript = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          fullTranscript += event.results[i][0].transcript.toLowerCase();
+        for (let i = 0; i < event.results.length; i++) {
+          fullTranscript += ' ' + event.results[i][0].transcript;
         }
 
-        const trigger = document.getElementById('trigger-phrase').value.trim().toLowerCase();
-        const triggerIndex = fullTranscript.indexOf(trigger);
+        const cleanTranscript = normalizeText(fullTranscript);
+        const trigger = normalizeText(document.getElementById('trigger-phrase').value);
 
+        logDebug('🎙️ Escuchado: "' + cleanTranscript + '"');
+
+        const triggerIndex = cleanTranscript.indexOf(trigger);
         if (triggerIndex !== -1) {
-          const afterTrigger = fullTranscript.substring(triggerIndex + trigger.length).trim();
+          const afterTrigger = cleanTranscript.substring(triggerIndex + trigger.length).trim();
           const lastResult = event.results[event.results.length - 1];
 
-          if (lastResult.isFinal && afterTrigger.length >= 3) {
-            songLoaded = true;
-            activeRecognition = false;
-            recognition.stop();
-            loadAndPlaySong(afterTrigger);
+          if (afterTrigger.length >= 3) {
+            clearTimeout(triggerTimer);
+            if (lastResult.isFinal) {
+              triggerSong(afterTrigger);
+            } else {
+              // Si no marca isFinal rápido, dispara tras 1.2s de silencio
+              triggerTimer = setTimeout(() => triggerSong(afterTrigger), 1200);
+            }
           }
         }
       };
 
+      recognition.onerror = (e) => {
+        logDebug('⚠️ Error mic: ' + e.error);
+      };
+
       recognition.onend = () => {
         if (activeRecognition && !songLoaded) {
-          try { recognition.start(); } catch (e) {}
+          setTimeout(() => {
+            if (activeRecognition && !songLoaded) {
+              try { recognition.start(); } catch (e) {}
+            }
+          }, 400);
         }
       };
 
@@ -246,7 +307,15 @@
       try { recognition.start(); } catch (e) {}
     }
 
-    // Carga y reproduce el video de inmediato (en silencio porque el volumen físico está en 0)
+    function triggerSong(songQuery) {
+      if (songLoaded) return;
+      songLoaded = true;
+      activeRecognition = false;
+      clearTimeout(triggerTimer);
+      try { recognition.stop(); } catch (e) {}
+      loadAndPlaySong(songQuery);
+    }
+
     async function loadAndPlaySong(songQuery) {
       document.getElementById('magician-dot').style.background = '#00e676';
       const apiKey = document.getElementById('api-key').value.trim();
@@ -258,6 +327,8 @@
       if (!videoData) {
         videoData = searchFallback(songQuery);
       }
+
+      logDebug('✅ Detectado: "' + songQuery + '"<br>🎵 Cargando: ' + videoData.title);
 
       document.getElementById('ui-title').textContent = videoData.title;
       document.getElementById('ui-channel').textContent = videoData.channel;
@@ -292,8 +363,9 @@
     }
 
     function searchFallback(query) {
+      const cleanQuery = normalizeText(query);
       const match = FALLBACK_SONGS.find(song =>
-        song.keys.some(k => query.includes(k))
+        song.keys.some(k => cleanQuery.includes(normalizeText(k)))
       );
       return match || FALLBACK_SONGS[0];
     }
