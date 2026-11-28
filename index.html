@@ -3,10 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f0f0f" />
   <title>YouTube</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Roboto", sans-serif; }
-    body { background-color: #0f0f0f; color: #ffffff; overflow-x: hidden; user-select: none; }
+    html, body {
+      background-color: #0f0f0f; color: #ffffff; overflow-x: hidden;
+      user-select: none; width: 100%; height: 100%;
+    }
+    html:fullscreen, body:fullscreen, html:-webkit-full-screen, body:-webkit-full-screen {
+      width: 100vw; height: 100vh; background-color: #0f0f0f;
+    }
 
     /* PANEL DE CONFIGURACIÓN PREVIA */
     #setup-panel { padding: 24px 20px; max-width: 480px; margin: 0 auto; }
@@ -19,10 +28,10 @@
       background: #1c1c1c; color: #fff; font-size: 15px;
     }
     .checkbox-field {
-      display: flex; align-items: center; gap: 10px; margin-bottom: 16px;
+      display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
       font-size: 13px; color: #ddd; cursor: pointer;
     }
-    .checkbox-field input { width: 18px; height: 18px; accent-color: #ff0000; }
+    .checkbox-field input { width: 18px; height: 18px; accent-color: #ff0000; flex-shrink: 0; }
     #btn-start-show {
       width: 100%; padding: 14px; background: #ff0000; color: #fff; border: none;
       border-radius: 24px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 6px;
@@ -30,7 +39,7 @@
     .hint { font-size: 12px; color: #888; margin-top: 14px; line-height: 1.5; }
 
     /* INTERFAZ FACHADA YOUTUBE */
-    #yt-app { display: none; flex-direction: column; min-height: 100vh; }
+    #yt-app { display: none; flex-direction: column; min-height: 100vh; width: 100%; background: #0f0f0f; }
     .yt-header {
       display: flex; align-items: center; justify-content: space-between;
       padding: 12px 16px; background: #0f0f0f; border-bottom: 1px solid #222;
@@ -64,7 +73,7 @@
     .channel-name { font-size: 14px; font-weight: 500; }
     .sub-btn { background: #fff; color: #0f0f0f; padding: 7px 14px; border-radius: 18px; font-size: 12px; font-weight: 600; }
 
-    /* PANEL DE PRUEBA (SOLO VISIBLE EN MODO PRUEBA) */
+    /* PANEL DE PRUEBA */
     #debug-box {
       display: none; margin: 14px 16px; padding: 12px; border-radius: 8px;
       background: #1a1a1a; border: 1px solid #333; font-size: 12px; color: #00e676;
@@ -83,7 +92,7 @@
   <!-- 1. CONFIGURACIÓN -->
   <div id="setup-panel">
     <h2>Configuración del Efecto</h2>
-    <p>Al entrar en Modo YouTube, baja el volumen físico a 0 (y activa No Molestar) antes de apoyarlo boca abajo.</p>
+    <p>Al tocar el botón rojo se activa pantalla completa y se bloquea el botón lateral al volumen Multimedia.</p>
 
     <div class="field">
       <label>Frase clave (detonante de escucha)</label>
@@ -91,9 +100,14 @@
     </div>
 
     <div class="field">
-      <label>YouTube Data API Key (opcional)</label>
-      <input type="text" id="api-key" placeholder="Dejar vacío para usar las 10 canciones de prueba" />
+      <label>YouTube Data API Key (se guarda en tu celular)</label>
+      <input type="text" id="api-key" placeholder="Pegá tu clave AIza... aquí" />
     </div>
+
+    <label class="checkbox-field">
+      <input type="checkbox" id="open-real-app" />
+      <span>Abrir directamente la app oficial de YouTube al detectar la canción</span>
+    </label>
 
     <label class="checkbox-field">
       <input type="checkbox" id="debug-mode" />
@@ -103,13 +117,11 @@
     <button id="btn-start-show">Entrar en Modo YouTube</button>
 
     <div class="hint">
-      <strong>Canciones de prueba sin API Key:</strong><br>
-      Bohemian Rhapsody (Queen), Despacito, Thriller, Billie Jean, Shape of You, Blinding Lights, Persiana Americana, De Música Ligera, Hotel California, Yesterday.<br><br>
-      <strong>Secuencia en vivo:</strong><br>
-      1. Pulsa el botón rojo y acepta permisos.<br>
-      2. Baja volumen a 0 y pon el teléfono <strong>boca abajo</strong> (recién ahí se activa el mic).<br>
-      3. Di: <em>"...entonces <strong>pensaste en</strong> [Canción]"</em>.<br>
-      4. Espera 2 segundos y sube el volumen físico antes de levantarlo.
+      <strong>Secuencia sin ruidos ni barras:</strong><br>
+      1. Tocá el botón rojo (entra en pantalla completa).<br>
+      2. Bajá el <strong>volumen lateral a 0</strong> (silencia Multimedia y el click del mic) y apoyá el celu <strong>boca abajo</strong>.<br>
+      3. Decí: <em>"...pensaste en [Canción]"</em>.<br>
+      4. Esperá 2 segundos y subí el volumen lateral antes de levantarlo.
     </div>
   </div>
 
@@ -142,7 +154,6 @@
     <div id="debug-box">Esperando voz...</div>
   </div>
 
-  <!-- Gris: esperando boca abajo | Rojo: escuchando | Verde: canción cargada -->
   <div id="magician-dot"></div>
 
   <script src="https://www.youtube.com/iframe_api"></script>
@@ -167,7 +178,16 @@
     let recognition = null;
     let activeRecognition = false;
     let isDebugMode = false;
+    let openRealApp = false;
     let triggerTimer = null;
+    let audioCtx = null;
+
+    try {
+      const savedKey = localStorage.getItem('yt_magic_api_key');
+      const savedTrigger = localStorage.getItem('yt_magic_trigger');
+      if (savedKey) document.getElementById('api-key').value = savedKey;
+      if (savedTrigger) document.getElementById('trigger-phrase').value = savedTrigger;
+    } catch (e) {}
 
     function normalizeText(str) {
       return str
@@ -181,6 +201,35 @@
     function logDebug(msg) {
       if (!isDebugMode) return;
       document.getElementById('debug-box').innerHTML = msg;
+    }
+
+    async function enterFullScreen() {
+      const el = document.documentElement;
+      if (document.fullscreenElement || document.webkitFullscreenElement) return;
+      try {
+        if (el.requestFullscreen) {
+          await el.requestFullscreen({ navigationUI: "hide" });
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        }
+      } catch (e) {
+        try { if (el.requestFullscreen) await el.requestFullscreen(); } catch (err) {}
+      }
+    }
+
+    // Mantiene el canal Multimedia activo en silencio para que los botones físicos bajen Multimedia
+    function lockMediaVolumeChannel() {
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext || audioCtx) return;
+        audioCtx = new AudioContext();
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        gainNode.gain.value = 0.00001;
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        oscillator.start();
+      } catch (e) {}
     }
 
     function onYouTubeIframeAPIReady() {
@@ -202,13 +251,21 @@
 
     document.getElementById('btn-start-show').addEventListener('click', async () => {
       isDebugMode = document.getElementById('debug-mode').checked;
+      openRealApp = document.getElementById('open-real-app').checked;
+
+      try {
+        localStorage.setItem('yt_magic_api_key', document.getElementById('api-key').value.trim());
+        localStorage.setItem('yt_magic_trigger', document.getElementById('trigger-phrase').value.trim());
+      } catch (e) {}
+
+      lockMediaVolumeChannel();
+      await enterFullScreen();
 
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
         try { await DeviceOrientationEvent.requestPermission(); } catch (e) {}
       }
 
-      // Desbloquear reproducción en silencio con este toque
-      if (player && player.mute) {
+      if (player && player.mute && !openRealApp) {
         player.mute();
         player.playVideo();
       }
@@ -218,14 +275,19 @@
 
       if (isDebugMode) {
         document.getElementById('debug-box').style.display = 'block';
-        activateFaceDownMode(); // En modo prueba arranca escuchando directo boca arriba
+        activateFaceDownMode();
       } else {
         window.addEventListener('deviceorientation', handleOrientation);
       }
     });
 
-    // Respaldo manual por si el giroscopio no dispara
+    // Re-activa pantalla completa ante cualquier toque si Chrome la cerró
+    document.getElementById('yt-app').addEventListener('click', () => {
+      enterFullScreen();
+    });
+
     document.getElementById('secret-touch-layer').addEventListener('click', () => {
+      enterFullScreen();
       if (startTime === null) activateFaceDownMode();
     });
 
@@ -261,7 +323,6 @@
       recognition.onresult = (event) => {
         if (!isFaceDown || songLoaded) return;
 
-        // Acumular todo el texto reconocido para que una pausa no corte la frase clave
         let fullTranscript = '';
         for (let i = 0; i < event.results.length; i++) {
           fullTranscript += ' ' + event.results[i][0].transcript;
@@ -282,7 +343,6 @@
             if (lastResult.isFinal) {
               triggerSong(afterTrigger);
             } else {
-              // Si no marca isFinal rápido, dispara tras 1.2s de silencio
               triggerTimer = setTimeout(() => triggerSong(afterTrigger), 1200);
             }
           }
@@ -290,7 +350,9 @@
       };
 
       recognition.onerror = (e) => {
-        logDebug('⚠️ Error mic: ' + e.error);
+        if (e.error !== 'aborted') {
+          logDebug('⚠️ Error mic: ' + e.error);
+        }
       };
 
       recognition.onend = () => {
@@ -312,7 +374,8 @@
       songLoaded = true;
       activeRecognition = false;
       clearTimeout(triggerTimer);
-      try { recognition.stop(); } catch (e) {}
+      // abort() evita el sonido de confirmación de cierre en Android
+      try { recognition.abort(); } catch (e) {}
       loadAndPlaySong(songQuery);
     }
 
@@ -328,12 +391,17 @@
         videoData = searchFallback(songQuery);
       }
 
+      const elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
+
+      if (openRealApp) {
+        window.location.href = `https://www.youtube.com/watch?v=${videoData.id}&t=${elapsedSeconds}s`;
+        return;
+      }
+
       logDebug('✅ Detectado: "' + songQuery + '"<br>🎵 Cargando: ' + videoData.title);
 
       document.getElementById('ui-title').textContent = videoData.title;
       document.getElementById('ui-channel').textContent = videoData.channel;
-
-      const elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
 
       if (player && player.loadVideoById) {
         player.loadVideoById({
@@ -351,6 +419,10 @@
         const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=${encodeURIComponent(query + " official video")}&key=${apiKey}`;
         const res = await fetch(url);
         const data = await res.json();
+        if (data.error) {
+          logDebug('⚠️ Error API YouTube: ' + data.error.message);
+          return null;
+        }
         if (data.items && data.items.length > 0) {
           return {
             id: data.items[0].id.videoId,
