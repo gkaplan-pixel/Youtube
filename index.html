@@ -250,7 +250,6 @@
     }
 
     document.getElementById('btn-start-show').addEventListener('click', async () => {
-      // 1. Llamar a pantalla completa SINCRÓNICAMENTE primero, antes de cualquier await
       enterFullScreen();
 
       isDebugMode = document.getElementById('debug-mode').checked;
@@ -260,7 +259,6 @@
         localStorage.setItem('yt_magic_trigger', document.getElementById('trigger-phrase').value.trim());
       } catch (e) {}
 
-      // 2. Mantener el reproductor corriendo en silencio para que los botones físicos controlen Multimedia
       if (player && player.mute) {
         player.mute();
         player.playVideo();
@@ -444,6 +442,10 @@
         song.keys.some(k => cleanQuery.includes(normalizeText(k)))
       );
       return match || FALLBACK_SONGS[0];
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
   </script>
 </body>
