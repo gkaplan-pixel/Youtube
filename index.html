@@ -6,6 +6,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0f0f0f" />
+  <link rel="manifest" href="manifest.json" />
   <title>YouTube</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Roboto", sans-serif; }
@@ -92,7 +93,7 @@
   <!-- 1. CONFIGURACIÓN -->
   <div id="setup-panel">
     <h2>Configuración del Efecto</h2>
-    <p>Sincroniza el video en silencio desde que apoyás el celular boca abajo y activa el audio al subir el volumen físico.</p>
+    <p>Entra en pantalla completa al tocar el botón rojo y mantiene el control de volumen bloqueado en Multimedia.</p>
 
     <div class="field">
       <label>Frase clave (detonante de escucha)</label>
@@ -112,11 +113,11 @@
     <button id="btn-start-show">Entrar en Modo YouTube</button>
 
     <div class="hint">
-      <strong>Secuencia en vivo:</strong><br>
-      1. Tocá el botón rojo (entra en pantalla completa y bloquea el botón lateral a Multimedia).<br>
-      2. Bajá el <strong>volumen físico a 0</strong> y poné el teléfono <strong>boca abajo</strong>.<br>
-      3. Decí: <em>"...pensaste en [Canción]"</em>.<br>
-      4. Esperá 2 segundos, apretá el botón de <strong>subir volumen</strong> (todavía boca abajo) y recién ahí dalo vuelta.
+      <strong>Orden exacto para cero ruido:</strong><br>
+      1. Tocá el botón rojo (entra en pantalla completa).<br>
+      2. <strong>Todavía boca arriba</strong>, bajá el volumen lateral hasta que la barra de Multimedia llegue a <strong>0</strong>.<br>
+      3. Recién ahí apoyá el teléfono <strong>boca abajo</strong> y decí: <em>"...pensaste en [Canción]"</em>.<br>
+      4. Esperá 2 segundos, subí el volumen lateral y dalo vuelta.
     </div>
   </div>
 
@@ -174,7 +175,6 @@
     let activeRecognition = false;
     let isDebugMode = false;
     let triggerTimer = null;
-    let audioCtx = null;
     let wakeLock = null;
 
     try {
@@ -198,21 +198,20 @@
       document.getElementById('debug-box').innerHTML = msg;
     }
 
-    async function enterFullScreen() {
+    function enterFullScreen() {
       const el = document.documentElement;
       if (document.fullscreenElement || document.webkitFullscreenElement) return;
       try {
         if (el.requestFullscreen) {
-          await el.requestFullscreen({ navigationUI: "hide" });
+          el.requestFullscreen({ navigationUI: "hide" }).catch(() => {
+            el.requestFullscreen().catch(() => {});
+          });
         } else if (el.webkitRequestFullscreen) {
           el.webkitRequestFullscreen();
         }
-      } catch (e) {
-        try { if (el.requestFullscreen) await el.requestFullscreen(); } catch (err) {}
-      }
+      } catch (e) {}
     }
 
-    // Evita que la pantalla se apague mientras el teléfono está boca abajo
     async function keepScreenAwake() {
       try {
         if ('wakeLock' in navigator) {
@@ -221,34 +220,9 @@
       } catch (e) {}
     }
 
-    // Mantiene el canal Multimedia activo en silencio para que los botones físicos controlen Multimedia
-    function lockMediaVolumeChannel() {
-      try {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext || audioCtx) return;
-        audioCtx = new AudioContext();
-        const oscillator = audioCtx.createOscillator();
-        const gainNode = audioCtx.createGain();
-        gainNode.gain.value = 0.00001;
-        oscillator.connect(gainNode);
-        gainNode.connect(audioCtx.destination);
-        oscillator.start();
-      } catch (e) {}
-    }
-
-    function releaseSilentChannel() {
-      try {
-        if (audioCtx) {
-          audioCtx.close();
-          audioCtx = null;
-        }
-      } catch (e) {}
-    }
-
     function ensurePlayerUnmuted() {
       if (!songLoaded || !player) return;
       try {
-        releaseSilentChannel();
         if (player.isMuted && player.isMuted()) {
           player.unMute();
         }
@@ -264,11 +238,9 @@
         height: '100%',
         width: '100%',
         videoId: 'fJ9rUzIMcZQ',
-        playerVars: { autoplay: 0, controls: 1, modestbranding: 1, rel: 0, playsinline: 1 },
+        playerVars: { autoplay: 0, controls: 1, modestbranding: 1, rel: 0, playsinline: 1, loop: 1, playlist: 'fJ9rUzIMcZQ' },
         events: {
           onStateChange: (event) => {
-            // Apenas empieza a correr la canción elegida, activamos el audio interno al 100%
-            // (el teléfono sigue en silencio porque el volumen físico está en 0)
             if (songLoaded && event.data === YT.PlayerState.PLAYING) {
               ensurePlayerUnmuted();
             }
@@ -278,6 +250,9 @@
     }
 
     document.getElementById('btn-start-show').addEventListener('click', async () => {
+      // 1. Llamar a pantalla completa SINCRÓNICAMENTE primero, antes de cualquier await
+      enterFullScreen();
+
       isDebugMode = document.getElementById('debug-mode').checked;
 
       try {
@@ -285,27 +260,20 @@
         localStorage.setItem('yt_magic_trigger', document.getElementById('trigger-phrase').value.trim());
       } catch (e) {}
 
-      lockMediaVolumeChannel();
-      await keepScreenAwake();
-      await enterFullScreen();
-
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        try { await DeviceOrientationEvent.requestPermission(); } catch (e) {}
-      }
-
-      // Desbloquear el reproductor de YouTube con este toque inicial y pausarlo en silencio
+      // 2. Mantener el reproductor corriendo en silencio para que los botones físicos controlen Multimedia
       if (player && player.mute) {
         player.mute();
         player.playVideo();
-        setTimeout(() => {
-          if (!songLoaded && player.pauseVideo) {
-            player.pauseVideo();
-          }
-        }, 800);
       }
 
       document.getElementById('setup-panel').style.display = 'none';
       document.getElementById('yt-app').style.display = 'flex';
+
+      await keepScreenAwake();
+
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try { await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+      }
 
       if (isDebugMode) {
         document.getElementById('debug-box').style.display = 'block';
@@ -315,7 +283,6 @@
       }
     });
 
-    // Refuerzo: si se detecta pulsación de VolumeUp o movimiento al levantar el teléfono, asegurar audio activo
     window.addEventListener('keydown', (e) => {
       if (e.key === 'VolumeUp' || e.keyCode === 175) {
         ensurePlayerUnmuted();
@@ -334,11 +301,9 @@
 
     function handleOrientation(event) {
       if (event.beta === null) return;
-      // Al ponerlo boca abajo inicia el cronómetro y la escucha
       if (Math.abs(event.beta) > 150 && startTime === null) {
         activateFaceDownMode();
       }
-      // Al empezar a levantarlo después de cargar la canción, refuerza el desmuteo interno
       if (songLoaded && Math.abs(event.beta) < 140) {
         ensurePlayerUnmuted();
       }
@@ -436,7 +401,6 @@
         videoData = searchFallback(songQuery);
       }
 
-      // Calcula los segundos exactos desde que se apoyó boca abajo
       const elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
 
       logDebug('✅ Detectado: "' + songQuery + '" (iniciando en ' + elapsedSeconds + 's)<br>🎵 ' + videoData.title);
@@ -445,7 +409,6 @@
       document.getElementById('ui-channel').textContent = videoData.channel;
 
       if (player && player.loadVideoById) {
-        // Inicia muteado para garantizar autoplay instantáneo y onStateChange lo desmutea al arrancar
         player.mute();
         player.loadVideoById({
           videoId: videoData.id,
